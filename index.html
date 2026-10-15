@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#01040b" />
+    <title>NOVA IMAGING</title>
+    <!-- The loader is plain HTML/CSS so it is on screen before any script has downloaded. -->
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #01040b;
+      }
+      #loader {
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        display: grid;
+        place-items: center;
+        background: #01040b;
+        transition: opacity 0.9s cubic-bezier(0.4, 0, 0.2, 1);
+      }
+      #loader.loader-out {
+        opacity: 0;
+        pointer-events: none;
+      }
+      .loader-scan {
+        position: relative;
+        width: 72px;
+        height: 72px;
+        border-radius: 50%;
+        border: 1px solid rgba(143, 210, 255, 0.16);
+        overflow: hidden;
+      }
+      .loader-arc {
+        position: absolute;
+        inset: -1px;
+        border-radius: 50%;
+        border: 1px solid transparent;
+        border-top-color: rgba(143, 210, 255, 0.85);
+        animation: loader-spin 1.4s linear infinite;
+      }
+      .loader-line {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 50%;
+        height: 1px;
+        background: linear-gradient(90deg, transparent, #e8f6ff, transparent);
+        box-shadow: 0 0 10px 1px rgba(143, 210, 255, 0.65);
+        animation: loader-sweep 1.8s ease-in-out infinite alternate;
+      }
+      @keyframes loader-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @keyframes loader-sweep {
+        from {
+          transform: translateY(-28px);
+        }
+        to {
+          transform: translateY(28px);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="loader" aria-hidden="true">
+      <div class="loader-scan"><span class="loader-arc"></span><span class="loader-line"></span></div>
+    </div>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
