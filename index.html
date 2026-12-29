@@ -2,75 +2,75 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#01040b" />
-    <title>NOVA IMAGING</title>
-    <!-- The loader is plain HTML/CSS so it is on screen before any script has downloaded. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Nova Imaging</title>
+    <meta name="description" content="Nova Imaging. Imaging for nuclear medicine, with M3D and Diagnomatic." />
+    <meta name="theme-color" content="#d3e4ed" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23ffc20a'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%23140700' stroke-width='6'/%3E%3C/svg%3E"
+    />
     <style>
-      html,
-      body {
-        margin: 0;
-        background: #01040b;
-      }
-      #loader {
-        position: fixed;
-        inset: 0;
-        z-index: 50;
-        display: grid;
-        place-items: center;
-        background: #01040b;
-        transition: opacity 0.9s cubic-bezier(0.4, 0, 0.2, 1);
-      }
-      #loader.loader-out {
-        opacity: 0;
-        pointer-events: none;
-      }
-      .loader-scan {
-        position: relative;
-        width: 72px;
-        height: 72px;
-        border-radius: 50%;
-        border: 1px solid rgba(143, 210, 255, 0.16);
-        overflow: hidden;
-      }
-      .loader-arc {
-        position: absolute;
-        inset: -1px;
-        border-radius: 50%;
-        border: 1px solid transparent;
-        border-top-color: rgba(143, 210, 255, 0.85);
-        animation: loader-spin 1.4s linear infinite;
-      }
-      .loader-line {
-        position: absolute;
-        left: 0;
-        right: 0;
-        top: 50%;
-        height: 1px;
-        background: linear-gradient(90deg, transparent, #e8f6ff, transparent);
-        box-shadow: 0 0 10px 1px rgba(143, 210, 255, 0.65);
-        animation: loader-sweep 1.8s ease-in-out infinite alternate;
-      }
-      @keyframes loader-spin {
-        to {
-          transform: rotate(360deg);
-        }
-      }
-      @keyframes loader-sweep {
-        from {
-          transform: translateY(-28px);
-        }
-        to {
-          transform: translateY(28px);
-        }
-      }
+      html { background: #d3e4ed; }
     </style>
   </head>
   <body>
-    <div id="loader" aria-hidden="true">
-      <div class="loader-scan"><span class="loader-arc"></span><span class="loader-line"></span></div>
-    </div>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <canvas id="stage" aria-hidden="true"></canvas>
+
+    <header class="bar">
+      <a class="brand" href="#top">Nova Imaging</a>
+      <nav aria-label="Partners">
+        <a href="#m3d">M3D</a>
+        <a href="#diagnomatic">Diagnomatic</a>
+      </nav>
+    </header>
+
+    <main>
+      <section id="top" class="scene scene-hero" data-lut="film">
+        <div class="pin">
+          <h1><span class="drawn">Nova</span> <span class="hero-line">Imaging for nuclear&nbsp;medicine</span></h1>
+        </div>
+      </section>
+
+      <section id="patient" class="scene scene-patient" data-lut="film">
+        <div class="pin">
+          <p class="statement">Every dot<br />is one<br />gamma ray</p>
+        </div>
+      </section>
+
+      <section id="m3d" class="scene scene-m3d" data-lut="iron">
+        <div class="pin">
+          <div class="copy">
+            <h2>RAVIN CAM</h2>
+            <p>A 5.2&nbsp;lb camera from M3D that shows where the radiation is.</p>
+            <a class="out" href="https://m3dimaging.com/nuclear-medicine/" target="_blank" rel="noopener">See it at M3D</a>
+          </div>
+        </div>
+      </section>
+
+      <section id="diagnomatic" class="scene scene-phantom" data-lut="sign">
+        <div class="pin">
+          <div class="copy">
+            <h2>Phantoms</h2>
+            <p>Test objects from Diagnomatic that check what a SPECT or PET scanner can resolve.</p>
+            <a class="out" href="https://www.diagnomatic.com/nuclear-medicine" target="_blank" rel="noopener">See them at Diagnomatic</a>
+          </div>
+        </div>
+      </section>
+
+      <section id="end" class="scene scene-end" data-lut="film">
+        <div class="pin">
+          <h2 class="drawn">Nova Imaging</h2>
+          <ul class="partners">
+            <li><a href="https://m3dimaging.com/nuclear-medicine/" target="_blank" rel="noopener">M3D</a></li>
+            <li><a href="https://www.diagnomatic.com/nuclear-medicine" target="_blank" rel="noopener">Diagnomatic</a></li>
+          </ul>
+        </div>
+      </section>
+    </main>
+
+    <button id="scale" class="scale" type="button" aria-label="Change colour map" title="Change colour map"></button>
+
+    <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

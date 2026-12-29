@@ -1,0 +1,145 @@
+:root {
+  --ink-top: #06121c;
+  --ink-bottom: #06121c;
+  --edge: clamp(1.1rem, 2.6vw, 2.6rem);
+  --display: 'Special Gothic Expanded One', 'Arial Black', sans-serif;
+  --text: 'Special Gothic Variable', Arial, sans-serif;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html {
+  -webkit-text-size-adjust: 100%;
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: var(--text);
+  font-size: clamp(1.05rem, 0.95rem + 0.45vw, 1.4rem);
+  line-height: 1.35;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+a { color: inherit; }
+:focus-visible { outline: 2px solid currentColor; outline-offset: 5px; }
+
+#stage {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100lvh;
+  display: block;
+}
+
+.bar {
+  position: fixed;
+  z-index: 2;
+  inset: 0 0 auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: calc(var(--edge) * 0.8) var(--edge);
+  color: var(--ink-top);
+  font-size: 1rem;
+  pointer-events: none;
+}
+.bar a { text-decoration: none; pointer-events: auto; padding-block: 0.6rem; }
+.bar nav { display: flex; gap: clamp(1.1rem, 2.4vw, 2.2rem); }
+.bar nav a, .partners a, .out {
+  background: linear-gradient(currentColor, currentColor) 0 calc(100% - 0.45rem) / 0 1.5px no-repeat;
+  transition: background-size 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.bar nav a:hover, .partners a:hover { background-size: 100% 1.5px; }
+.brand { font-family: var(--display); }
+
+main { position: relative; z-index: 1; }
+.scene { position: relative; color: var(--ink); pointer-events: none; }
+.scene a { pointer-events: auto; }
+.scene-hero { height: 150vh; }
+.scene-patient { height: 380vh; }
+.scene-m3d { height: 420vh; }
+.scene-phantom { height: 420vh; }
+.scene-end { height: 160vh; }
+
+.pin {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100svh;
+  padding: var(--edge);
+  display: flex;
+  align-items: flex-end;
+}
+
+h1, h2, .statement { font-family: var(--display); font-weight: 400; line-height: 0.96; letter-spacing: -0.012em; }
+
+.drawn {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.hero-line { display: block; font-size: clamp(1.9rem, 4.6vw, 5.2rem); max-width: 12ch; text-wrap: balance; }
+.statement { font-size: clamp(2.1rem, 5.4vw, 6.2rem); max-width: 8.5ch; }
+
+.copy { max-width: 34rem; }
+.copy h2 { font-size: clamp(2.5rem, 7vw, 8.2rem); white-space: nowrap; margin-left: -0.04em; }
+.copy p { margin-top: 1.1rem; max-width: 25rem; text-wrap: pretty; }
+.out {
+  display: inline-block;
+  margin-top: 0.9rem;
+  padding-block: 0.6rem;
+  text-decoration: none;
+  background-size: 100% 1.5px;
+}
+.out:hover { background-size: 0 1.5px; background-position-x: 100%; }
+
+.partners { list-style: none; font-family: var(--display); font-size: clamp(2.1rem, 6.4vw, 7.4rem); line-height: 1.08; }
+.partners a { text-decoration: none; background-position-y: 100%; }
+.partners a:hover { background-size: 100% 0.06em; }
+
+.scale {
+  position: fixed;
+  z-index: 3;
+  right: var(--edge);
+  bottom: var(--edge);
+  width: clamp(96px, 12vw, 168px);
+  height: 14px;
+  border: 1.5px solid var(--ink-bottom);
+  border-radius: 0;
+  cursor: pointer;
+  transition: height 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.scale::before { content: ''; position: absolute; inset: -18px -8px; }
+.scale:hover { height: 26px; }
+
+html:not(.live) .scale { visibility: hidden; }
+
+/* No WebGL: names are set as type on plain grounds. */
+.flat #stage, .flat .scale { display: none; }
+.flat .scene { background: var(--ground); height: auto; }
+.flat .drawn { position: static; width: auto; height: auto; clip-path: none; display: block; font-size: 15vw; }
+.flat .scene-end .pin, .flat .scene-hero .pin { flex-direction: column; align-items: flex-start; justify-content: flex-end; }
+
+@media (max-width: 640px) {
+  .statement { max-width: none; font-size: 2.5rem; }
+  .scene-patient .pin::before {
+    content: '';
+    position: absolute;
+    inset: 55% 0 0;
+    background: linear-gradient(transparent, var(--ground) 62%);
+    opacity: 0.86;
+  }
+  .statement { position: relative; }
+  .copy p { max-width: 21rem; }
+  .pin { padding-bottom: calc(var(--edge) + 3.2rem); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  * { transition: none !important; }
+}
