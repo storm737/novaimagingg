@@ -1,9 +1,10 @@
 import * as THREE from 'three'
 import { createGammaCamera, createMaskTexture } from './camera'
 import { createDeveloper } from './develop'
-import { createEvents, type Kind } from './events'
+import { createEvents, TEX_WIDTH, type Kind } from './events'
 import type { LutName } from './luts'
 import { createPhantom } from './phantom'
+import { requestShapes } from './shapes'
 import { setVisible, xrayDepth } from './xray'
 
 /** Scroll, reduced to what the picture needs. */
@@ -16,6 +17,10 @@ export interface Score {
   above: LutName
   below: LutName
   edge: number
+  /** False while the visitor has picked a colour map: the overexposure swaps maps, so it is skipped. */
+  flood: boolean
+  /** A jump between scenes in progress. */
+  cut: { expose: number; from: LutName; to: LutName; dissolve: number } | null
 }
 
 const SCENES: { kind: Kind; size: number; gain: number }[] = [
@@ -25,7 +30,7 @@ const SCENES: { kind: Kind; size: number; gain: number }[] = [
   { kind: 'phantom', size: 2.4, gain: 0.5 },
   { kind: 'word', size: 2.5, gain: 0.8 },
 ]
-export const FLOOD_START = 0.8
+const FLOOD_START = 0.75
 
 const sat = (x: number) => Math.min(1, Math.max(0, x))
 const span = (x: number, a: number, b: number) => {
@@ -34,7 +39,7 @@ const span = (x: number, a: number, b: number) => {
 }
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 
-export function createStage(canvas: HTMLCanvasElement, calm: boolean) {
+export async function createStage(canvas: HTMLCanvasElement, calm: boolean) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' })
   renderer.autoClear = false
   renderer.setClearColor(0x000000, 0)
@@ -45,6 +50,8 @@ export function createStage(canvas: HTMLCanvasElement, calm: boolean) {
   const rows = phone ? 150 : 320
   const maxPixel = phone ? 1.6 : 1.75
 
+  const computed = await requestShapes(TEX_WIDTH * rows)
+
   const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 60)
   camera.position.z = 10
   camera.updateMatrixWorld()
@@ -54,7 +61,7 @@ export function createStage(canvas: HTMLCanvasElement, calm: boolean) {
   scene.matrixWorldAutoUpdate = false
   const mask = createMaskTexture()
   const source = new THREE.Vector3(0, 0, 4)
-  const events = createEvents(rows, mask, source)
+  const events = createEvents(rows, computed, mask, source)
   const gammaCamera = createGammaCamera(mask, source)
   const phantom = createPhantom()
   scene.add(gammaCamera.group, phantom.group, events.points)
@@ -62,13 +69,21 @@ export function createStage(canvas: HTMLCanvasElement, calm: boolean) {
 
   let halfWidth = halfHeight
   let portrait = false
+  let short = false
   let scale = 1
+  let applied = ''
+  /** Brightness per event, so a picture looks the same whatever its size and event count. */
+  const exposure = { word: 1, figure: 1 }
 
   function resize() {
     const width = canvas.clientWidth
     const height = canvas.clientHeight
     if (!width || !height) return
     const pixel = Math.min(devicePixelRatio, maxPixel) * scale
+    // Phone toolbars fire resize events while scrolling. Reallocating for those would flicker.
+    const wanted = [width, height, pixel].join()
+    if (wanted === applied) return
+    applied = wanted
     renderer.setPixelRatio(pixel)
     renderer.setSize(width, height, false)
     developer.setSize(canvas.width, canvas.height, pixel)
@@ -76,6 +91,13 @@ export function createStage(canvas: HTMLCanvasElement, calm: boolean) {
     camera.updateProjectionMatrix()
     halfWidth = halfHeight * camera.aspect
     portrait = camera.aspect < 0.85
+    short = !portrait && height < 500
+    const crowd = rows / 320
+    const clamp = (x: number) => Math.min(1.7, Math.max(0.2, x))
+    const letters = (width * (portrait ? 0.9 : short ? 0.76 : 0.91)) / 1165
+    exposure.word = clamp((letters * letters) / crowd / (portrait ? 0.52 : 1))
+    const tall = height / (portrait ? 812 : 720)
+    exposure.figure = clamp(Math.pow((tall * tall * (portrait ? 0.47 : 1)) / crowd, 0.8))
     events.uniforms.uPixel.value = pixel
     events.uniforms.uView.value.set(halfWidth, halfHeight)
   }
@@ -94,18 +116,21 @@ export function createStage(canvas: HTMLCanvasElement, calm: boolean) {
   const pointer = new THREE.Vector2()
   const follow = new THREE.Vector2()
   const spot = new THREE.Vector3()
+  const drift = new THREE.Vector2()
   let push = 0
-  let touched = false
+  // How firmly the visitor holds the source, 0 to 1. It wanders on its own when let go.
+  let grip = 0
+  let held = false
 
   function place(score: Score, time: number) {
     const { enter, local } = score
-    const px = follow.x
-    const py = follow.y
+    const px = follow.x * grip
+    const py = follow.y * grip
 
     // Name
-    const wordWidth = halfWidth * 2 * (portrait ? 0.9 : 0.91)
+    const wordWidth = halfWidth * 2 * (portrait ? 0.9 : short ? 0.76 : 0.91)
     compose(matrices[0], 0, (portrait ? 0.35 : 0.62) + enter[1] * 1.2, enter[1] * 2, -py * 0.05, px * 0.07, 0, wordWidth)
-    compose(matrices[4], 0, portrait ? 1.0 : 1.05, 0, -py * 0.05, px * 0.07, 0, wordWidth)
+    compose(matrices[4], 0, portrait ? 1.0 : short ? 0.62 : 1.05, 0, -py * 0.05, px * 0.07, 0, wordWidth)
 
     // Patient: travel from skull to pelvis, then step back to the whole body.
     const p = local[1]
@@ -125,8 +150,8 @@ export function createStage(canvas: HTMLCanvasElement, calm: boolean) {
     const size = portrait ? 0.62 : Math.min(1.05, halfWidth / 5.2)
     compose(
       matrices[2],
-      halfWidth * (portrait ? 0.32 : lerp(0.34, 0.42, opened)),
-      portrait ? 0.35 : 0.55,
+      halfWidth * (portrait ? 0.32 : short ? 0.52 : lerp(0.34, 0.42, opened)),
+      portrait ? 0.35 : short ? 0.3 : 0.55,
       0,
       // On a phone the axis runs up and to the left, which keeps the source on screen.
       portrait ? -0.62 : 0.2 - span(q, 0, 0.8) * 0.12,
@@ -134,24 +159,23 @@ export function createStage(canvas: HTMLCanvasElement, calm: boolean) {
       0,
       size,
     )
-    // The visitor carries the source. Until they move, it wanders on its own.
-    const wander = touched ? 0.25 : 1
+    const wander = 1 - grip * 0.75
     source.set(
-      (touched ? px * 1.3 : 0) + Math.sin(time * 0.43) * 0.55 * wander,
-      (touched ? py * 1.1 : 0) + Math.cos(time * 0.31) * 0.42 * wander,
-      portrait ? 4.2 : 5,
+      px * 1.3 + Math.sin(time * 0.43) * 0.55 * wander,
+      py * 1.1 + Math.cos(time * 0.31) * 0.42 * wander,
+      portrait ? 4.2 : short ? 3.7 : 5,
     )
 
     // Phantom: fill it, turn it, read it from above.
     const f = local[3]
     const turn = span(f, 0.36, 0.66)
     const phantomSize = portrait
-      ? lerp(halfWidth * 0.66, halfWidth * 0.86, turn)
-      : lerp(1.62, Math.min(2.62, halfWidth * 0.5), turn)
+      ? lerp(Math.min(halfWidth * 0.66, 1.25), Math.min(halfWidth * 0.86, 1.6), turn)
+      : lerp(1.62, Math.min(2.62, halfWidth * 0.5), turn) * (short ? 0.82 : 1)
     compose(
       matrices[3],
       portrait ? 0 : lerp(halfWidth * 0.34, halfWidth * 0.44, turn),
-      portrait ? 0.95 : 0,
+      portrait ? 0.95 : short ? -0.32 : 0,
       // Seen from above, bring the rod section up to the focal plane.
       turn * 0.48 * phantomSize,
       lerp(0.26, Math.PI / 2, turn) + py * 0.1 * (turn * 1.6 - 0.8),
@@ -181,14 +205,18 @@ export function createStage(canvas: HTMLCanvasElement, calm: boolean) {
     setVisible(phantom.insert, phantomIn * (1 - span(f, 0.12, 0.4) * 0.93) * (1 - turn))
   }
 
-  return {
+  const setScale = (next: number) => {
+    scale = next
+    resize()
+  }
+
+  const stage = {
     resize,
-    /** Lower the internal resolution when the device cannot keep up. */
-    ease() {
-      if (scale <= 0.55) return
-      scale *= 0.84
-      resize()
+    get scale() {
+      return scale
     },
+    /** Internal resolution relative to the screen. Clears the canvas, so call it before drawing. */
+    setScale,
     /** Has the overexposure reached this height, at the middle of the screen? */
     overexposed(fromTop: number) {
       const { uFlood, uSpotAt } = developer.uniforms
@@ -209,14 +237,19 @@ export function createStage(canvas: HTMLCanvasElement, calm: boolean) {
       return { ms: (performance.now() - from) / frames, size: [canvas.width, canvas.height] }
     },
     point(x: number, y: number) {
-      push = Math.min(0.34, push + Math.hypot(x - pointer.x, y - pointer.y) * 0.9)
+      if (held) push = Math.min(0.34, push + Math.hypot(x - pointer.x, y - pointer.y) * 0.9)
       pointer.set(x, y)
-      touched = true
+      if (grip < 0.02) follow.copy(pointer)
+      held = true
+    },
+    release() {
+      held = false
     },
     render(score: Score, time: number, dt: number, count: number) {
       const k = 1 - Math.exp(-dt * 5)
       follow.lerp(pointer, k)
       push *= Math.exp(-dt * 2.2)
+      grip += ((held ? 1 : 0) - grip) * (1 - Math.exp(-dt * (held ? 5 : 1.4)))
       const t = calm ? time * 0.3 : time
 
       place(score, t)
@@ -228,14 +261,13 @@ export function createStage(canvas: HTMLCanvasElement, calm: boolean) {
       const b = SCENES[to]
       // Smaller pictures pack the same events tighter, so each one is drawn finer.
       const fine = portrait ? 0.72 : 1
-      const dim = portrait ? 0.34 : 1
       // The whole patient holds the same counts in a fifth of the area.
       const far = span(score.local[1], 0.52, 0.86)
       const flat = u.uCollapse.value
       const tune = (s: (typeof SCENES)[number]) => {
-        if (s.kind === 'body') return [s.size * fine * lerp(1, 0.8, far), s.gain * lerp(0.9, 0.42, far)]
-        if (s.kind === 'phantom') return [s.size * fine * lerp(0.85, 1, flat), s.gain * lerp(0.42, 1, flat)]
-        return [s.size * fine, s.gain * (s.kind === 'word' ? dim : 1)]
+        if (s.kind === 'body') return [s.size * fine * lerp(1, 0.8, far), s.gain * lerp(0.9, 0.42, far) * exposure.figure]
+        if (s.kind === 'phantom') return [s.size * fine * lerp(0.85, 1, flat), s.gain * lerp(0.42, 1, flat) * exposure.figure]
+        return [s.size * fine, s.gain * (s.kind === 'word' ? exposure.word : Math.sqrt(exposure.figure))]
       }
       const [sizeA, gainA] = tune(a)
       const [sizeB, gainB] = tune(b)
@@ -245,7 +277,8 @@ export function createStage(canvas: HTMLCanvasElement, calm: boolean) {
       u.uChaos.value = calm ? 0 : 1
       u.uTime.value = t
       u.uCount.value = count
-      u.uPointer.value.set(touched ? follow.x * halfWidth : Math.sin(t * 0.4) * halfWidth * 0.5, touched ? follow.y * halfHeight : Math.cos(t * 0.3) * 0.9)
+      drift.set(Math.sin(t * 0.4) * halfWidth * 0.5, Math.cos(t * 0.3) * 0.9)
+      u.uPointer.value.set(lerp(drift.x, follow.x * halfWidth, grip), lerp(drift.y, follow.y * halfHeight, grip))
       u.uPush.value = calm ? 0 : push
       gammaCamera.shadow.uniforms.uTime.value = t
 
@@ -258,13 +291,45 @@ export function createStage(canvas: HTMLCanvasElement, calm: boolean) {
       const heat = span(score.enter[2], 0.5, 1) * (1 - sat(score.enter[3] * 4))
       const flood = sat((score.local[2] - FLOOD_START) / (1 - FLOOD_START))
       d.uSpot.value = heat * (0.85 + 0.15 * Math.sin(t * 3.1)) * (1 + flood * 2)
-      const flooding = flood > 0 && score.enter[3] <= 0
-      d.uFlood.value = flooding ? flood * flood * (camera.aspect + 0.7) : 0
+      const flooding = score.flood && !score.cut && flood > 0 && score.enter[3] <= 0
+      d.uFlood.value = flooding ? Math.pow(flood, 1.7) * (camera.aspect + 0.7) : 0
       d.uEdge.value = score.edge
-      if (flooding) developer.setLuts('iron', 'sign')
+      d.uExpose.value = score.cut ? score.cut.expose : 1
+      d.uDissolve.value = score.cut ? score.cut.dissolve : -1
+      if (score.cut) developer.setLuts(score.cut.from, score.cut.to)
+      else if (flooding) developer.setLuts('iron', 'sign')
       else developer.setLuts(score.above, score.below)
 
       if (canvas.clientWidth) developer.render(scene, camera)
     },
   }
+
+  /**
+   * Everything a scene needs is uploaded and compiled now, so nothing stalls the first
+   * time it scrolls into view. The heaviest scene is then timed to pick a quality.
+   */
+  async function warm() {
+    const at = (scene: number, local: number): Score => ({
+      enter: SCENES.map((_, i) => (i <= scene ? 1 : 0)),
+      local: SCENES.map((_, i) => (i < scene ? 1 : i === scene ? local : 0)),
+      above: 'film', below: 'film', edge: -1, flood: false, cut: null,
+    })
+    for (const texture of events.textures) renderer.initTexture(texture)
+    for (const [scene, local] of [[1, 0.5], [2, 0.5], [3, 0.2]]) {
+      stage.render(at(scene, local), 1, 0, 0)
+      await new Promise((next) => setTimeout(next, 0))
+    }
+    const budget = 10
+    const heavy = at(2, 0.6)
+    let { ms } = stage.cost(heavy, 3)
+    if (ms > budget && !phone) {
+      developer.setSamples(2)
+      ms = stage.cost(heavy, 3).ms
+    }
+    if (ms > budget) setScale(Math.max(0.6, Math.sqrt(budget / ms)))
+    if (ms > budget * 3) events.thin(0.6)
+    push = 0
+  }
+  await warm()
+  return stage
 }

@@ -13,6 +13,8 @@ void main() {
 
 const blurFragment = /* glsl */ `
 precision highp float;
+// Samplers default to low precision, which bands on phone GPUs.
+precision highp sampler2D;
 in vec2 vUv;
 uniform sampler2D uFrom;
 uniform vec2 uStep;
@@ -26,10 +28,12 @@ void main() {
 
 const developFragment = /* glsl */ `
 precision highp float;
+// Samplers default to low precision, which bands on phone GPUs.
+precision highp sampler2D;
 in vec2 vUv;
 uniform sampler2D uCounts, uScatter, uLuts;
 uniform vec2 uSize;
-uniform float uTime, uPixel, uHalo, uLutA, uLutB, uEdge, uFlood, uSpot;
+uniform float uTime, uPixel, uHalo, uLutA, uLutB, uEdge, uFlood, uSpot, uExpose, uDissolve;
 uniform vec2 uSpotAt;
 out vec4 outColor;
 
@@ -46,7 +50,7 @@ void main() {
   float toSpot = length((vUv - uSpotAt) * vec2(aspect, 1.0));
 
   float counts = c.r + scatter * uHalo + uSpot * (1.6 * exp(-toSpot * toSpot * 900.0) + 0.42 * exp(-toSpot * 9.0));
-  float v = 1.0 - exp(-max(counts + c.g + c.a, 0.0));
+  float v = 1.0 - exp(-max(counts + c.g + c.a, 0.0) * uExpose);
 
   float grain = hash(vec3(floor(px / uPixel), floor(uTime * 14.0))) - 0.5;
   v += grain * (0.018 + 0.05 * v * (1.0 - v));
@@ -55,11 +59,12 @@ void main() {
   float speck = hash(vec3(floor(px / (uPixel * 2.0)), 3.0));
   float fromTop = 1.0 - vUv.y;
   float below = step(speck, smoothstep(uEdge - 0.05, uEdge + 0.05, fromTop));
+  if (uDissolve >= 0.0) below = step(speck, uDissolve * 1.001 - 0.0005);
 
   // Overexposure spreading from the source until it saturates the frame.
   float exposed = 0.0;
   if (uFlood > 0.0) {
-    exposed = smoothstep(uFlood * 1.5 + 0.12, uFlood, toSpot);
+    exposed = smoothstep(uFlood * 1.5 + 0.12 * min(uFlood * 8.0, 1.0), uFlood, toSpot);
     v = mix(v, ${IRON_FLOOD.toFixed(3)}, exposed * step(uFlood, toSpot));
     below = step(toSpot, uFlood);
   }
@@ -90,6 +95,9 @@ export function createDeveloper(renderer: THREE.WebGLRenderer, samples: number) 
     uEdge: { value: 9 },
     uFlood: { value: 0 },
     uSpot: { value: 0 },
+    /** Overall exposure, and the colour map cross-dissolve (negative when unused). */
+    uExpose: { value: 1 },
+    uDissolve: { value: -1 },
     uSpotAt: { value: new THREE.Vector2(0.5, 0.5) },
   }
   const develop = raw(developFragment, uniforms)
@@ -117,6 +125,11 @@ export function createDeveloper(renderer: THREE.WebGLRenderer, samples: number) 
       scatterB.setSize(w, h)
       uniforms.uSize.value.set(width, height)
       uniforms.uPixel.value = pixel
+    },
+    setSamples(samples: number) {
+      if (counts.samples === samples) return
+      counts.samples = samples
+      counts.dispose()
     },
     setLuts(a: LutName, b: LutName) {
       uniforms.uLutA.value = LUT_NAMES.indexOf(a)

@@ -1,15 +1,15 @@
 import * as THREE from 'three'
 import { DETECTOR_SIZE, MASK_CELLS, MASK_SIZE } from './camera'
-import { PHANTOM, fillPhantom } from './phantom'
+import { PHANTOM } from './phantomShape'
 import { createRandom, type Random } from './random'
-import { fillSkeleton } from './skeleton'
+import type { Shapes } from './shapes'
 import { ADDITIVE } from './xray'
 
 /** What a cloud of events can be. The numbers are read by the shader. */
 export const KIND = { word: 0, body: 1, photons: 2, phantom: 3 } as const
 export type Kind = keyof typeof KIND
 
-const TEX_WIDTH = 512
+export const TEX_WIDTH = 512
 
 /** The wordmark, sampled from the real font. Width is 1; negative glow marks stray events. */
 function fillWord(out: Float32Array, r: Random) {
@@ -57,6 +57,12 @@ uniform vec2 uView, uPointer;
 uniform float uPush;
 out float vGlow;
 
+/** A hit flares up fast and fades; the short attack keeps it from popping. */
+float flare(float beat, float decay) {
+  float f = fract(beat);
+  return exp(-decay * f) * smoothstep(0.0, 0.025, f);
+}
+
 vec2 hash2(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973));
   q += dot(q, q.yzx + 33.33);
@@ -65,7 +71,8 @@ vec2 hash2(vec2 p) {
 
 vec4 word(vec4 s, mat4 m) {
   float beat = uTime * 0.16 + position.z * 7.0;
-  float flash = exp(-6.0 * fract(beat));
+  float flash = flare(beat, 6.0);
+  float settled = smoothstep(1.0, 0.9, fract(beat));
   if (s.w > 0.0) return vec4((m * vec4(s.xyz, 1.0)).xyz, 0.62 + flash * 1.5);
   // Stray events land somewhere new on every beat; half of them gather at the pointer.
   vec2 h = hash2(position.xy * 811.0 + floor(beat));
@@ -74,7 +81,7 @@ vec4 word(vec4 s, mat4 m) {
     float a = h.x * 6.2832;
     at = uPointer + vec2(cos(a), sin(a)) * 1.15 * h.y * sqrt(h.y);
   }
-  return vec4(at, 0.0, 0.15 + flash * 2.4);
+  return vec4(at, 0.0, (0.15 * smoothstep(0.0, 0.025, fract(beat)) + flash * 2.4) * settled);
 }
 
 vec4 photons(mat4 m) {
@@ -110,12 +117,12 @@ vec4 phantom(vec4 s, mat4 m) {
   // Rods run straight up, so pressing their section flat turns it into the image.
   s.y = mix(s.y, ${(PHANTOM.rodTop / 2 - PHANTOM.height / 2).toFixed(3)}, uCollapse * inRods);
   float glow = wet * mix(1.0 - uCollapse, 1.0, inRods);
-  glow *= 0.75 + 0.9 * exp(-5.0 * fract(uTime * 0.14 + position.z * 5.0));
+  glow *= 0.75 + 0.9 * flare(uTime * 0.14 + position.z * 5.0, 5.0);
   return vec4((m * vec4(s.xyz, 1.0)).xyz, glow);
 }
 
 vec4 body(vec4 s, mat4 m) {
-  float flash = exp(-6.0 * fract(uTime * 0.13 + position.z * 5.0));
+  float flash = flare(uTime * 0.13 + position.z * 5.0, 6.0);
   return vec4((m * vec4(s.xyz, 1.0)).xyz, s.w * (0.65 + flash * 1.3));
 }
 
@@ -162,22 +169,22 @@ void main() {
   outCounts = vec4(vGlow * smoothstep(0.25, 0.05, dot(d, d)), 0.0, 0.0, 0.0);
 }`
 
-export function createEvents(rows: number, mask: THREE.Texture, source: THREE.Vector3) {
+export function createEvents(rows: number, computed: Shapes, mask: THREE.Texture, source: THREE.Vector3) {
   const count = TEX_WIDTH * rows
   const r = createRandom(20261225)
 
-  const build = (fill: (out: Float32Array, r: Random) => void) => {
-    const data = new Float32Array(count * 4)
-    fill(data, r)
+  const upload = (data: Float32Array<ArrayBuffer>) => {
     const texture = new THREE.DataTexture(data, TEX_WIDTH, rows, THREE.RGBAFormat, THREE.FloatType)
     texture.needsUpdate = true
     return texture
   }
-  const word = build(fillWord)
+  const letters = new Float32Array(count * 4)
+  fillWord(letters, r)
+  const word = upload(letters)
   const shapes: Record<Kind, THREE.Texture> = {
     word,
-    body: build(fillSkeleton),
-    phantom: build(fillPhantom),
+    body: upload(computed.body),
+    phantom: upload(computed.phantom),
     photons: word, // computed in the shader, texture unused
   }
 
@@ -218,15 +225,22 @@ export function createEvents(rows: number, mask: THREE.Texture, source: THREE.Ve
   )
   points.frustumCulled = false
 
+  let boost = 1
   return {
     points,
     uniforms,
+    textures: [word, shapes.body, shapes.phantom],
+    /** Draw only part of the cloud, each event a little brighter to compensate. */
+    thin(share: number) {
+      geometry.setDrawRange(0, Math.floor(count * share))
+      boost = 1 / Math.sqrt(share)
+    },
     set(side: 'A' | 'B', kind: Kind, matrix: THREE.Matrix4, size: number, gain: number) {
       uniforms[`uShape${side}`].value = shapes[kind]
       uniforms[`uKind${side}`].value = KIND[kind]
       uniforms[`uMat${side}`].value.copy(matrix)
       uniforms[`uSize${side}`].value = size
-      uniforms[`uGain${side}`].value = gain
+      uniforms[`uGain${side}`].value = gain * boost
     },
   }
 }

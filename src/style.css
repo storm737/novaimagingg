@@ -2,6 +2,10 @@
   --ink-top: #06121c;
   --ink-bottom: #06121c;
   --edge: clamp(1.1rem, 2.6vw, 2.6rem);
+  /* Notches and home indicators */
+  --left: max(var(--edge), env(safe-area-inset-left));
+  --right: max(var(--edge), env(safe-area-inset-right));
+  --bottom: max(var(--edge), env(safe-area-inset-bottom));
   --display: 'Special Gothic Expanded One', 'Arial Black', sans-serif;
   --text: 'Special Gothic Variable', Arial, sans-serif;
 }
@@ -10,7 +14,6 @@
 
 html {
   -webkit-text-size-adjust: 100%;
-  scroll-behavior: smooth;
 }
 
 body {
@@ -19,6 +22,9 @@ body {
   line-height: 1.35;
   -webkit-font-smoothing: antialiased;
   overflow-x: clip;
+  /* Up and down scrolls; sideways is free to move the source. */
+  touch-action: pan-y pinch-zoom;
+  -webkit-tap-highlight-color: transparent;
 }
 
 a { color: inherit; }
@@ -40,18 +46,17 @@ a { color: inherit; }
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  padding: calc(var(--edge) * 0.8) var(--edge);
+  padding: max(calc(var(--edge) * 0.8), env(safe-area-inset-top)) var(--right) 0 var(--left);
   color: var(--ink-top);
   font-size: 1rem;
   pointer-events: none;
 }
-.bar a { text-decoration: none; pointer-events: auto; padding-block: 0.6rem; }
+.bar a { text-decoration: none; pointer-events: auto; padding-block: 0.75rem; }
 .bar nav { display: flex; gap: clamp(1.1rem, 2.4vw, 2.2rem); }
 .bar nav a, .partners a, .out {
-  background: linear-gradient(currentColor, currentColor) 0 calc(100% - 0.45rem) / 0 1.5px no-repeat;
+  background: linear-gradient(currentColor, currentColor) 0 calc(100% - 0.6rem) / 0 1.5px no-repeat;
   transition: background-size 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.bar nav a:hover, .partners a:hover { background-size: 100% 1.5px; }
 .brand { font-family: var(--display); }
 
 main { position: relative; z-index: 1; }
@@ -68,7 +73,7 @@ main { position: relative; z-index: 1; }
   top: 0;
   height: 100vh;
   height: 100svh;
-  padding: var(--edge);
+  padding: var(--edge) var(--right) var(--bottom) var(--left);
   display: flex;
   align-items: flex-end;
 }
@@ -92,21 +97,19 @@ h1, h2, .statement { font-family: var(--display); font-weight: 400; line-height:
 .out {
   display: inline-block;
   margin-top: 0.9rem;
-  padding-block: 0.6rem;
+  padding-block: 0.75rem;
   text-decoration: none;
   background-size: 100% 1.5px;
 }
-.out:hover { background-size: 0 1.5px; background-position-x: 100%; }
 
 .partners { list-style: none; font-family: var(--display); font-size: clamp(2.1rem, 6.4vw, 7.4rem); line-height: 1.08; }
 .partners a { text-decoration: none; background-position-y: 100%; }
-.partners a:hover { background-size: 100% 0.06em; }
 
 .scale {
   position: fixed;
   z-index: 3;
-  right: var(--edge);
-  bottom: var(--edge);
+  right: var(--right);
+  bottom: var(--bottom);
   width: clamp(96px, 12vw, 168px);
   height: 14px;
   border: 1.5px solid var(--ink-bottom);
@@ -115,7 +118,14 @@ h1, h2, .statement { font-family: var(--display); font-weight: 400; line-height:
   transition: height 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .scale::before { content: ''; position: absolute; inset: -18px -8px; }
-.scale:hover { height: 26px; }
+
+@media (hover: hover) {
+  .bar nav a:hover { background-size: 100% 1.5px; }
+  .partners a:hover { background-size: 100% 0.06em; }
+  .out:hover { background-size: 0 1.5px; background-position-x: 100%; }
+  .scale:hover { height: 26px; }
+}
+.scale:active { height: 26px; }
 
 html:not(.live) .scale { visibility: hidden; }
 
@@ -136,10 +146,28 @@ html:not(.live) .scale { visibility: hidden; }
   }
   .statement { position: relative; }
   .copy p { max-width: 21rem; }
-  .pin { padding-bottom: calc(var(--edge) + 3.2rem); }
+  .pin { padding-bottom: calc(var(--bottom) + 3.2rem); }
+
+  /* A thumb covers less ground than a wheel. */
+  .scene-hero { height: 130vh; }
+  .scene-patient { height: 300vh; }
+  .scene-m3d, .scene-phantom { height: 330vh; }
+  .scene-end { height: 135vh; }
+}
+
+/* Phones held sideways: keep the words in their own half. */
+@media (orientation: landscape) and (max-height: 500px) {
+  body { font-size: 1rem; }
+  .bar { font-size: 0.95rem; }
+  .hero-line { font-size: 1.9rem; }
+  .statement { font-size: 2.2rem; }
+  .copy { max-width: 42vw; }
+  .copy h2 { font-size: min(5.6vw, 13vh); }
+  .copy p { margin-top: 0.6rem; }
+  .out { margin-top: 0.2rem; }
+  .partners { font-size: 2.2rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
   * { transition: none !important; }
 }
